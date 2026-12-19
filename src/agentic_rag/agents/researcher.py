@@ -1,16 +1,25 @@
 import asyncio
+import logging
 import os
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain.agents.middleware import ToolCallLimitMiddleware
+from langchain_core.messages import (
+    BaseMessage,
+    ToolMessage,
+)
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, Field
 
-from agentic_rag.tools.mcp_cleint import get_tools
+from agentic_rag.schemas.schemas import ResearchResult
+from agentic_rag.state import State
+from agentic_rag.tools.mcp_client import get_tools
 
 load_dotenv()
 
 llm = ChatOpenAI(model="gpt-6-luna", temperature=1, api_key=os.getenv("OPENAI_API_KEY"))
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """
 You are a market research specialist. Your only job is to complete the single research task you are given. Do not answer the user's original question, and do not write the final report or recommendations. Those belong to the Synthesizer.
@@ -25,49 +34,15 @@ Base every finding only on text the tools returned. Never invent statistics, dat
 
 Return:
 - task: the assigned task, unchanged
-- findings: factual claims, each tied to the sources that support it
-- sources: only pages you actually retrieved, with the original title, original URL, and the passage that supports the claim
+- findings: factual claims, each including the exact supporting URLs of the sources that support it
+
+Include the exact supporting URLs within each finding. Cite only sources whose content was retrieved. Return an empty findings list when evidence is insufficient.
 
 Do not include analysis, recommendations, or an answer to the original question.
 """
 
 
-class Source(BaseModel):
-    source_id: str = Field(
-        description="Unique identifier assigned programmatically for citation tracking.",
-    )
-
-    title: str = Field(
-        description="Original title of the retrieved webpage.",
-    )
-    url: str = Field(
-        description="Original URL of the retrieved source",
-    )
-    content: str = Field(
-        description="Relevant evidence retrieved from the source",
-    )
-
-
-class Finding(BaseModel):
-    claim: str = Field(
-        description="A factual finding supported by retrieved evidence.",
-    )
-    source_ids: list[str] = Field(
-        description="Identifiers of the retrieved sources supporting this claim",
-        min_length=1,
-    )
-
-
-class ResearchResult(BaseModel):
-    task: str = Field(
-        description="The research task that was completed",
-    )
-    findings: list[Finding] = Field(
-        description="List of findings from the research",
-    )
-    sources: list[Source] = Field(
-        description="Retrieved sources supporting the findings",
-    )
+middleware = ToolCallLimitMiddleware(run_limit=5, exit_behavior="continue")
 
 
 async def create_researcher():
@@ -75,19 +50,59 @@ async def create_researcher():
     agent = create_agent(
         tools=tools,
         model=llm,
-        debug=True,
+        debug=False,
         system_prompt=SYSTEM_PROMPT,
+        response_format=ResearchResult,
+        middleware=[middleware],
     )
     return agent
 
 
-async def test_researcher():
+def validate_citations(
+    messages: list[BaseMessage], research_result: ResearchResult
+) -> bool:
+    tool_responses = []
+
+    for message in messages:
+        if isinstance(message, ToolMessage):
+            tool_responses.append(str(message.content))
+    combined_responses = "\n".join(tool_responses)
+
+    for finding in research_result.findings:
+        for url in finding.source_urls:
+            if url not in combined_responses:
+                return False
+    return True
+
+
+async def test_researcher(query: str):
     agent = await create_researcher()
-    result = await agent.ainvoke(
-        {"messages": [{"role": "user", "content": "What is the capital of France?"}]}
-    )
-    print(result)
+    result = await agent.ainvoke({"messages": [{"role": "user", "content": query}]})
+
+    research_result = result["structured_response"]
+    print(research_result.model_dump_json(indent=2))
 
 
-if __name__ == "__main__":
-    asyncio.run(test_researcher())
+async def research(query: str) -> ResearchResult:
+    try:
+        agent = await create_researcher()
+        result = await agent.ainvoke({"messages": [{"role": "user", "content": query}]})
+
+        research_result = result["structured_response"]
+        if not validate_citations(result["messages"], research_result):
+            raise ValueError("Invalid citations")
+        return research_result
+    except Exception as e:
+        logger.exception(f"Error researching: {query} - {e}")
+        return ResearchResult(task=query, findings=[])
+
+
+async def researcher_node(state: State):
+    tasks = state["tasks"]
+    research_results = []
+
+    research_tasks = [research(task) for task in tasks]
+    research_results = await asyncio.gather(*research_tasks)
+    return {
+        "research_results": research_results,
+    }

@@ -2,18 +2,11 @@ import os
 
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, Field
 
-from agentic_rag.state import State as ResearchState
+from agentic_rag.schemas.schemas import PlannerSchema
+from agentic_rag.state import State
 
 load_dotenv()
-
-
-class PlannerSchema(BaseModel):
-    tasks: list[str] = Field(
-        description="Independent research subtasks required to answer the user's question.",
-        max_length=5,
-    )
 
 
 SYSTEM_PROMPT = """
@@ -37,7 +30,7 @@ llm = ChatOpenAI(model="gpt-6-luna", temperature=1, api_key=os.getenv("OPENAI_AP
 llm = llm.with_structured_output(PlannerSchema)
 
 
-def plan(query: str) -> dict[str, list[str]]:
+def plan(query: str) -> PlannerSchema:
 
     response = llm.invoke(
         [
@@ -55,19 +48,10 @@ def plan(query: str) -> dict[str, list[str]]:
     return response
 
 
-def planner_node(state: ResearchState) -> ResearchState:
+def planner_node(state: State):
 
     question = state["question"]
-    tasks = plan(question)
-    return ResearchState(tasks=tasks.tasks)
-
-
-if __name__ == "__main__":
-    print(
-        planner_node(
-            ResearchState(
-                question="What are the biggest challenges B2B SaaS companies face when implementing AI in their existing products?",
-                tasks=[],
-            )
-        )
-    )
+    research_plan = plan(question)
+    return {
+        "tasks": research_plan.tasks,
+    }
