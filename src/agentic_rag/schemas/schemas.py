@@ -25,3 +25,21 @@ class ResearchResult(BaseModel):
     findings: list[Finding] = Field(
         description="List of findings from the research",
     )
+
+
+class ResearchReport(BaseModel):
+    question: str = Field(
+        description="The user's question that was answered",
+    )
+    executive_summary: str = Field(
+        description="A summary of the research findings for a business executive",
+    )
+    key_findings: list[Finding] = Field(
+        description="Key findings from the research",
+    )
+    limitations: list[str] = Field(
+        description="Acknowledges limitations of the research",
+    )
+    recommendations: list[str] = Field(
+        description="Recommendations for the business",
+    )

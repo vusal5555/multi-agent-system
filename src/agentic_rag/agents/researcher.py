@@ -75,14 +75,6 @@ def validate_citations(
     return True
 
 
-async def test_researcher(query: str):
-    agent = await create_researcher()
-    result = await agent.ainvoke({"messages": [{"role": "user", "content": query}]})
-
-    research_result = result["structured_response"]
-    print(research_result.model_dump_json(indent=2))
-
-
 async def research(query: str) -> ResearchResult:
     try:
         agent = await create_researcher()
@@ -98,6 +90,7 @@ async def research(query: str) -> ResearchResult:
 
 
 async def researcher_node(state: State):
+    print("Researching Agent called")
     tasks = state["tasks"]
     research_results = []
 

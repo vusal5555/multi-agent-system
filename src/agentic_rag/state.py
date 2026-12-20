@@ -1,9 +1,10 @@
-from typing import TypedDict, Annotated
+from typing import TypedDict
 
-from agentic_rag.agents.researcher import ResearchResult
+from agentic_rag.schemas.schemas import ResearchReport, ResearchResult
 
 
 class State(TypedDict):
     question: str
     tasks: list[str]
-    research_results: Annotated[list[ResearchResult]]
+    research_results: list[ResearchResult]
+    research_report: ResearchReport

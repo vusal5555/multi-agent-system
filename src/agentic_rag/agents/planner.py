@@ -49,7 +49,7 @@ def plan(query: str) -> PlannerSchema:
 
 
 def planner_node(state: State):
-
+    print("Planning Agent called")
     question = state["question"]
     research_plan = plan(question)
     return {
