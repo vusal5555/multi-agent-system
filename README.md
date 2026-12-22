@@ -11,7 +11,7 @@ Analysts at a professional services firm can spend hours collecting background i
 From the repository root, create a local `.env` using the settings below. Then run the following command with Docker Desktop running.
 
 ```bash
-docker build -t market-research-agent . && docker run --rm --name market-research-agent --env-file .env -p 127.0.0.1:8000:8000 market-research-agent
+docker build --no-cache -t market-research-agent . && docker run --rm --name market-research-agent --env-file .env -p 127.0.0.1:8000:8000 market-research-agent
 ```
 
 Open [Swagger UI](http://127.0.0.1:8000/docs) or use the examples below in a second terminal. Press Ctrl+C in the server terminal to stop the container. This clears all in-memory jobs.
@@ -36,7 +36,7 @@ The agents and evaluation judge use OpenAI. Check that your account can access t
 The project uses Python 3.15 and uv for dependency management. The Docker build uses uv 0.13.7. Run these commands from the project root with the same local environment file. Choose one server at a time on port 8000.
 
 ```bash
-uv sync --locked
+uv sync
 uv run fastapi dev src/agentic_rag/main.py
 ```
 
@@ -165,3 +165,7 @@ In a second terminal, open [the clean instance](http://127.0.0.1:8001/docs). Che
 ## Development workflow
 
 I wrote the code in Cursor and used ChatGPT to plan the implementation, explain unfamiliar concepts and review my code. I tested the planner and researcher separately, inspected the MCP tool messages, and exercised both graph routes before testing the service through FastAPI and Docker.
+
+## Video walkthrough
+
+https://youtu.be/3y1_Utf820w
